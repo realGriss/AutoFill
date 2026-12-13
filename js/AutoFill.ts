@@ -18,6 +18,44 @@ if (!DataTable || !DataTable.versionCheck || !DataTable.versionCheck('3.1')) {
 
 var _instance = 0;
 
+/**
+ * Get the element an event originated from. For listeners outside of a shadow
+ * root, `e.target` is retargeted to the shadow host.
+ *
+ * @param e Event (native or jQuery)
+ * @returns The originating element
+ */
+function eventTarget(e: any): HTMLElement {
+	let original = e.originalEvent || e;
+	let path = original.composedPath ? original.composedPath() : [];
+
+	return path.length ? path[0] : e.target;
+}
+
+/**
+ * Get the element at a point, looking into open shadow roots (where
+ * `document.elementFromPoint()` would give the shadow host).
+ *
+ * @param x Viewport x coordinate
+ * @param y Viewport y coordinate
+ * @returns The element at the point
+ */
+function elementFromPoint(x: number, y: number) {
+	let el = document.elementFromPoint(x, y);
+
+	while (el && el.shadowRoot && el.shadowRoot.elementFromPoint) {
+		let inner = el.shadowRoot.elementFromPoint(x, y);
+
+		if (!inner || inner === el) {
+			break;
+		}
+
+		el = inner;
+	}
+
+	return el;
+}
+
 export default class AutoFill {
 	/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 	 * Statics
@@ -208,9 +246,7 @@ export default class AutoFill {
 		};
 
 		Dom.w.on('resize' + namespace, function () {
-			let handle = Dom.s('div.dtaf-handle');
-
-			if (handle.count() > 0 && that.dom.attachedTo) {
+			if (that.dom.handle.isAttached() && that.dom.attachedTo) {
 				that._attach(that.dom.attachedTo);
 			}
 		});
@@ -702,7 +738,7 @@ export default class AutoFill {
 			);
 
 			Dom.s(document.body).on('click' + namespace, function (e) {
-				if (!Dom.s(e.target).closest(dt.table().body()).count()) {
+				if (!Dom.s(eventTarget(e)).closest(dt.table().body()).count()) {
 					that._detach();
 				}
 			});
@@ -857,11 +893,8 @@ export default class AutoFill {
 	private _mousemove(e: MouseEvent & TouchEvent) {
 		let target: any =
 			e.touches && e.touches.length
-				? document.elementFromPoint(
-						e.touches[0].clientX,
-						e.touches[0].clientY
-				  )
-				: e.target;
+				? elementFromPoint(e.touches[0].clientX, e.touches[0].clientY)
+				: eventTarget(e);
 
 		let name = target.nodeName.toLowerCase();
 
